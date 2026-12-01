@@ -254,6 +254,7 @@ function render(){
   h += '<div class="card"><div class="bd"><div class="sec-t">ลูกค้า</div>'
     + row('ชื่อ', esc(m.name || m.lineName || '-'))
     + row('รหัสสมาชิก', esc(m.memberCode || '-'))
+    + (m.lineId ? row('LINE ID (รับสติ๊กเกอร์)', '<b style="color:#06C755">' + esc(m.lineId) + '</b>') : '')   /* ⚡ (1/12/69) แคมเปญ Gift สติ๊กเกอร์ LINE */
     + row('เบอร์โทร', esc(m.phone || '-'))
     + row('คะแนนตอนนี้', (now.points != null ? Number(now.points).toLocaleString('th-TH') : '-') + ' คะแนน')
     + row('ใบเสร็จก่อนหน้า', (hist.total || 0) + ' ใบ (อนุมัติ ' + (hist.approved || 0) + ', ไม่ผ่าน ' + (hist.rejected || 0) + ') · 30 วันได้ ' + (hist.points30d || 0) + ' คะแนน');

@@ -168,6 +168,11 @@ function render(){
     + toggle('notify_customer_reject', 'แจ้งลูกค้าเมื่อไม่อนุมัติ', 'ส่ง LINE บอกเหตุผลให้ลูกค้า', s.notify_customer_reject)
     + '</div>';
 
+  // ⚡ เพิ่ม (1/12/69) — แคมเปญส่งใบเสร็จรับ Gift สติ๊กเกอร์ LINE
+  h += '<div class="card"><h2>🎁 แคมเปญรับ Gift สติ๊กเกอร์ LINE</h2><div class="desc">ซื้อสินค้าที่ 7-Eleven ไม่จำกัดยอด ส่งใบเสร็จเข้ามา แล้วร้านส่ง Gift สติ๊กเกอร์ LINE ให้</div>'
+    + toggle('sticker_campaign', 'เปิดแคมเปญสติ๊กเกอร์', 'เปิด = หน้าส่งใบเสร็จแสดงป้ายแคมเปญ + ช่อง LINE ID (ต้องกรอก) และ LINE ID ขึ้นในการ์ดแจ้งกลุ่มแอดมิน · ปิด = ช่องนี้หายไป', s.sticker_campaign)
+    + '</div>';
+
   // ⚡ เพิ่ม (7/10/69) — โปรคะแนนพิเศษ
   h += '<div class="card"><h2>🎁 โปรคะแนนพิเศษ</h2><div class="desc">ซื้อสินค้าที่ร่วมโปรได้คะแนนคูณ 1 โปรใส่สินค้าได้หลายตัว · คิดคะแนนจากยอดสินค้าโปรก่อนแล้วค่อยคูณ (เช่น x2: สินค้าโปร 59 บาท = 1 คะแนน x2 = 2 คะแนน) · ช่วงวันเทียบกับวันที่ซื้อในใบเสร็จ เว้นว่าง = ไม่จำกัด</div><div id="promos"></div>'
     + '<button type="button" class="add" onclick="addPromo()">➕ เพิ่มโปร</button></div>';
@@ -301,6 +306,7 @@ function save(){
     auto_approve: document.getElementById('auto_approve').checked,
     count_spend: document.getElementById('count_spend').checked,
     notify_customer_reject: document.getElementById('notify_customer_reject').checked,
+    sticker_campaign: document.getElementById('sticker_campaign').checked,
     baht_per_point: intOf('baht_per_point'),
     max_per_day: intOf('max_per_day'),
     max_receipt_age_days: intOf('max_receipt_age_days'),

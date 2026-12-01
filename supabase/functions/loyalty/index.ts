@@ -3,7 +3,7 @@
 // ลูกค้า (หน้าสมาชิก, โทเคน LINE)
 //   action=config                                  -> { config } เปิดรับใบเสร็จไหม (หน้าสมาชิกซ่อน/แสดงปุ่ม 7-Eleven)
 //   action=myReceipts  idToken                    -> { config (แบบสอบถาม/กติกา), receipts (ประวัติ 30 ใบล่าสุด) }
-//   action=submitReceipt (multipart/form-data)     idToken, clientKey, survey (JSON), file (ไฟล์ต้นฉบับ),
+//   action=submitReceipt (multipart/form-data)     idToken, clientKey, survey (JSON), lineId (แคมเปญสติ๊กเกอร์), file (ไฟล์ต้นฉบับ),
 //                                                  preview (JPEG ย่อที่หน้าเว็บทำให้ ถ้าทำได้)
 //     เก็บไฟล์ใน bucket receipts -> AI อ่านและตรวจใบเสร็จ -> ตรวจซ้ำ -> บันทึก -> ปลุก Apps Script ให้แจ้งกลุ่มแอดมิน
 //     ตอบ { success, ref, status, message }
@@ -146,6 +146,13 @@ async function submitReceipt(req: Request) {
   }
   const survey = validateSurvey(field("survey"), cfg.survey || []);
   if (!survey.ok) return fail(survey.error);
+  // ⚡ เพิ่ม (1/12/69) — แคมเปญรับ Gift สติ๊กเกอร์ LINE: เปิดอยู่ = ต้องกรอก LINE ID (เก็บไว้ใน member.lineId ให้แอดมินเห็นในการ์ดแจ้งกลุ่ม)
+  let lineId = "";
+  if (cfg.stickerCampaign) {
+    lineId = field("lineId").replace(/\s+/g, "").slice(0, 40);
+    if (!lineId) return fail("กรุณากรอก LINE ID เพื่อรับ Gift สติ๊กเกอร์ LINE");
+    if (!/^@?[A-Za-z0-9._-]{2,30}$/.test(lineId)) return fail("LINE ID ใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข และ . _ - (2-30 ตัว)");
+  }
 
   const file = form.get("file");
   if (!(file instanceof File) || !file.size) return fail("กรุณาแนบไฟล์ใบเสร็จ");
@@ -198,7 +205,7 @@ async function submitReceipt(req: Request) {
   const member = prep.member || {};
   const row = {
     client_key: clientKey, line_uid: c.uid!,
-    member: { ...member, lineName: String(c.profile?.name || "") },
+    member: { ...member, lineName: String(c.profile?.name || ""), ...(lineId ? { lineId } : {}) },
     survey: survey.answers,
     file_path: filePath, file_mime: mime, file_name: String(file.name || "").slice(0, 200), file_size: bytes.length,
     file_sha256: sha, preview_path: lineImagePath, preview_url: previewUrl,
