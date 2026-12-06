@@ -540,7 +540,13 @@ button:disabled,.btn:disabled{opacity:.5;box-shadow:none;}
         <option value="">— เลือกจังหวัด —</option>
       </select>
       <!-- ⚡ เพิ่ม (8/10/69) — "ซื้อครั้งนี้สำหรับ..." ตั้งคำ/ตัวเลือก/บังคับตอบได้ที่หน้าแอดมิน (แท็บค่าจัดส่ง) -->
-      <select id="confirmPurposeSelect" class="sh" onchange="this.style.borderColor=''" style="width:100%;height:44px;padding:0 12px;border:1.5px solid #eee;border-radius:10px;font-size:14px;font-family:'Kanit',sans-serif;background:#fff;margin:-8px 0 18px"></select>
+      <select id="confirmPurposeSelect" class="sh" onchange="this.style.borderColor='';purposeOtherSync_(true)" style="width:100%;height:44px;padding:0 12px;border:1.5px solid #eee;border-radius:10px;font-size:14px;font-family:'Kanit',sans-serif;background:#fff;margin:-8px 0 18px"></select>
+      <!-- ⚡ (6/12/69) เลือก "อื่น ๆ" = พิมพ์เหตุผลเอง (บังคับ) บันทึกเป็น "อื่นๆ: เหตุผล" -->
+      <div id="confirmPurposeOtherBox" class="sh" style="margin:-10px 0 18px">
+        <label for="confirmPurposeOther" style="display:block;font-size:13px;color:var(--g6);margin-bottom:4px">ระบุเหตุผลที่ซื้อครั้งนี้ <b style="color:#c62828">*</b></label>
+        <input type="text" id="confirmPurposeOther" maxlength="100" placeholder="เช่น ซื้อไปทำบุญ, ใช้จัดงานเลี้ยง" oninput="this.style.borderColor='';document.getElementById('confirmPurposeOtherErr').classList.add('sh')" style="width:100%;height:44px;padding:0 12px;border:1.5px solid #eee;border-radius:10px;font-size:16px;font-family:'Kanit',sans-serif;background:#fff">
+        <div id="confirmPurposeOtherErr" class="sh" style="color:#c62828;font-size:13px;margin-top:4px">กรุณาพิมพ์เหตุผลก่อนยืนยันสั่งซื้อ</div>
+      </div>
       <button class="btn btn-block" onclick="confirmSubmitOrder()" id="confirmAddressBtn">✅ ยืนยันที่อยู่และสั่งซื้อ</button>
       <button class="btn btn-outline btn-block" style="margin-top:10px" onclick="closeAddressConfirmModal()">← กลับไปหน้าชำระเงิน</button>
     </div>
@@ -3924,14 +3930,37 @@ function renderPurposeSelect_(){
   sel.classList.toggle('sh', !on);
   if (!on) { sel.innerHTML = ''; return; }
   var keep = sel.value || savedPurpose_ || '';
+  var oth = document.getElementById('confirmPurposeOther');
+  var keepTxt = sel.value ? oth.value : '';
+  // ค่าที่บันทึกไว้แบบ "อื่นๆ: เหตุผล" (แก้ไขออเดอร์) -> เลือก "อื่นๆ" + เติมเหตุผลกลับ
+  purposeInfo_.options.forEach(function(o){
+    if (purposeIsOther_(o) && keep.indexOf(o + ':') === 0) { keepTxt = keep.substring(o.length + 1).trim(); keep = o; }
+  });
   sel.innerHTML = '<option value="">— ' + escHtml(purposeInfo_.placeholder || 'กรุณาเลือก ซื้อครั้งนี้สำหรับ...') + ' —</option>'
     + purposeInfo_.options.map(function(o){ return '<option value="' + escHtml(o).replace(/"/g, '&quot;') + '">' + escHtml(o) + '</option>'; }).join('');
   sel.value = purposeInfo_.options.indexOf(keep) !== -1 ? keep : '';
+  oth.value = purposeIsOther_(sel.value) ? keepTxt : '';
   sel.style.borderColor = '';
+  purposeOtherSync_(false);
 }
+// ⚡ (6/12/69) ตัวเลือกที่ขึ้นต้นด้วย "อื่น" = ให้ลูกค้าพิมพ์เหตุผลเอง
+function purposeIsOther_(o){ return /^\s*อื่น/.test(String(o || '')); }
+function purposeOtherSync_(focus){
+  var sel = document.getElementById('confirmPurposeSelect');
+  var box = document.getElementById('confirmPurposeOtherBox');
+  var on = !!(sel && !sel.classList.contains('sh') && purposeIsOther_(sel.value));
+  box.classList.toggle('sh', !on);
+  document.getElementById('confirmPurposeOther').style.borderColor = '';
+  document.getElementById('confirmPurposeOtherErr').classList.add('sh');
+  if (on && focus && !document.getElementById('confirmPurposeOther').value) document.getElementById('confirmPurposeOther').focus();
+}
+// คืนค่าที่ส่ง · null = เลือก "อื่น ๆ" แต่ยังไม่พิมพ์เหตุผล
 function selectedPurpose_(){
   var sel = document.getElementById('confirmPurposeSelect');
-  return (sel && !sel.classList.contains('sh')) ? sel.value : '';
+  if (!sel || sel.classList.contains('sh')) return '';
+  if (!purposeIsOther_(sel.value)) return sel.value;
+  var t = document.getElementById('confirmPurposeOther').value.replace(/\s+/g, ' ').trim();
+  return t ? sel.value + ': ' + t : null;
 }
 function openAddressConfirmPopup(){
   var errBox = document.getElementById('checkoutErrBox');
@@ -3974,6 +4003,13 @@ function confirmSubmitOrder(){
   var province = document.getElementById('confirmProvinceSelect').value;
   if (!province) { document.getElementById('confirmProvinceSelect').focus(); return; }
   var purchasePurpose = selectedPurpose_();
+  if (purchasePurpose === null) {
+    var po_ = document.getElementById('confirmPurposeOther');
+    po_.style.borderColor = '#c62828';
+    document.getElementById('confirmPurposeOtherErr').classList.remove('sh');
+    po_.focus();
+    return;
+  }
   if (purposeInfo_ && purposeInfo_.enabled && purposeInfo_.required && !purchasePurpose && !document.getElementById('confirmPurposeSelect').classList.contains('sh')) {
     var ps_ = document.getElementById('confirmPurposeSelect');
     ps_.style.borderColor = '#c62828';

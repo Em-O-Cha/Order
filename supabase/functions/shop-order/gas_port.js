@@ -1,5 +1,5 @@
 // สร้างอัตโนมัติจาก Members.gs ด้วย tools/gas-port/extract.mjs (target shop-order) — ห้ามแก้ไฟล์นี้ตรงๆ
-// ให้รันสคริปต์ใหม่แทน — 229 รายการ (154 ฟังก์ชัน)
+// ให้รันสคริปต์ใหม่แทน — 231 รายการ (156 ฟังก์ชัน)
 /* eslint-disable */
 export function createGas(env) {
   const { SpreadsheetApp, CacheService, PropertiesService, Utilities, Logger, LockService, Session, Date,
@@ -29,7 +29,7 @@ function ensureMembersSheet_() {
     if (sheet.getLastColumn() < 15) sheet.getRange(1, 15).setValue('ให้รางวัลแนะนำเพื่อนแล้ว(TRUE/FALSE)');
     // ⚡ เพิ่ม — คอลัมน์ 16-18: สถานะบล็อก LINE OA ของลูกค้าคนนี้ (TRUE/FALSE), เวลาที่เช็คล่าสุด, และเวลาที่
     // "เช็คเจอว่าบล็อกครั้งแรก" (ประมาณ ไม่ใช่เวลาที่กดบล็อกจริง เพราะ LINE ไม่มี webhook แจ้งตอนนี้ รู้ได้แค่
-    // ช่วงระหว่างเช็คสองรอบล่าสุดเท่านั้น) อัปเดตโดย syncBlockedMembersStatus() (เช็คทุกคนพร้อมกัน จาก
+    // ช่วงระหว่างเช็คสองรอบล่าสุดเท่านั้น) อัปเดตโดย syncBlockedMembersStatusM_() (เช็คทุกคนพร้อมกัน จาก
     // followers/ids) หรือ markMemberBlockedStatus_() (อัปเดตทันทีทีละคน ตอน sendLineMessages_ ส่งข้อความ
     // แล้วเจอสัญญาณว่าโดนบล็อก) — ถ้าปลดบล็อกแล้วบล็อกใหม่ภายหลัง จะนับเป็นรอบใหม่ (รีเซ็ตเวลาให้)
     if (sheet.getLastColumn() < 16) sheet.getRange(1, 16).setValue('บล็อก LINE OA แล้ว(TRUE/FALSE)');
@@ -450,8 +450,27 @@ function resolvePurchasePurpose_(value, cfg) {
   if (!cfg.enabled) return { value: '' };
   var v = String(value || '').trim();
   if (!v) return cfg.required ? { error: 'กรุณาเลือก "ซื้อครั้งนี้สำหรับ" ก่อนยืนยันสั่งซื้อ' } : { value: '' };
+  // ⚡ (6/12/69) ตัวเลือก "อื่น ๆ" + ระบุเหตุผล -> บันทึกเป็น "อื่นๆ: <เหตุผล>"
+  var oth = purchasePurposeOther_(v, cfg);
+  if (oth) {
+    if (!oth.text) return { error: 'กรุณาระบุเหตุผล "' + oth.opt + '" ก่อนยืนยันสั่งซื้อ' };
+    return { value: oth.opt + ': ' + oth.text };
+  }
   if (cfg.options.indexOf(v) === -1) return cfg.required ? { error: 'ตัวเลือก "ซื้อครั้งนี้สำหรับ" ไม่ถูกต้อง กรุณาเลือกใหม่' } : { value: '' };
   return { value: v };
+}
+
+function purchasePurposeIsOther_(o) { return /^\s*อื่น/.test(String(o || '')); }
+
+function purchasePurposeOther_(v, cfg) {
+  v = String(v || '').trim();
+  var opts = (cfg && cfg.options) || [];
+  for (var i = 0; i < opts.length; i++) {
+    var o = opts[i];
+    if (!purchasePurposeIsOther_(o)) continue;
+    if (v.indexOf(o + ':') === 0) return { opt: o, text: v.substring(o.length + 1).replace(/\s+/g, ' ').trim().substring(0, 100) };
+  }
+  return null;
 }
 
 function writePurchasePurpose_(sheet, row, value) {
