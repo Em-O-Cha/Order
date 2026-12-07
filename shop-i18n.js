@@ -1166,7 +1166,7 @@ window.SHOP_EN = {
     + '.shlang::after{content:"";position:absolute;inset:-5px}'
     + '.shlang:active{transform:scale(.96)}.shlang:focus-visible{outline:2px solid #fff;outline-offset:2px}'
     + '.shlang.lt{border-color:#e5c9c9;background:#fff;color:#a50d0c}.shlang.lt:focus-visible{outline-color:#a50d0c}'
-    + '.hd:has(>.shlang){position:relative}.hd>.shlang{position:absolute;top:12px;left:12px}';
+    + '.hd:has(>.shlang){position:relative}.hd>.shlang{position:absolute;top:12px;left:12px}.hd>.shlang.r{left:auto;right:12px}';
   (document.head || document.documentElement).appendChild(css);
   function boot() {
     document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('.shlang'); if (b) { e.preventDefault(); setLang(lang === 'en' ? 'th' : 'en'); } });
