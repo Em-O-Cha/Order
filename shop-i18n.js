@@ -972,7 +972,8 @@ window.SHOP_EN = {
 "ซื้อซ้ำ\nเดือนนี้": "Buy again\nthis month",
 "แลก\nของรางวัล": "Redeem\nrewards",
 "สิทธิ์\nพิเศษ": "Special\nprivileges",
-"ข้อมูล\nสมาชิก": "Member\ninfo"
+"ข้อมูล\nสมาชิก": "Member\ninfo",
+"รถเข็น": "Cart"
 };
 (function () {
   if (window.__shopI18n) return; window.__shopI18n = true;
