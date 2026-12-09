@@ -147,11 +147,18 @@ async function submitReceipt(req: Request) {
   const survey = validateSurvey(field("survey"), cfg.survey || []);
   if (!survey.ok) return fail(survey.error);
   // ⚡ เพิ่ม (1/12/69) — แคมเปญรับ Gift สติ๊กเกอร์ LINE: เปิดอยู่ = ต้องกรอก LINE ID (เก็บไว้ใน member.lineId ให้แอดมินเห็นในการ์ดแจ้งกลุ่ม)
-  let lineId = "";
+  // ⚡ แก้ (9/12/69) — ลูกค้าติ๊กเองว่า "ต้องการสติ๊กเกอร์" (stkWant 1/0): ติ๊ก = ต้องกรอก LINE ID · ไม่ติ๊ก = stkNo (จำไว้ ไม่ถามอีก)
+  //   หน้าเก่าที่ยังไม่มีช่องติ๊ก (ไม่ส่ง stkWant) = ต้องกรอก LINE ID เหมือนเดิม
+  let lineId = "", stkNo = false;
   if (cfg.stickerCampaign) {
+    const want = field("stkWant");
     lineId = field("lineId").replace(/\s+/g, "").slice(0, 40);
-    if (!lineId) return fail("กรุณากรอก LINE ID เพื่อรับ Gift สติ๊กเกอร์ LINE");
-    if (!/^@?[A-Za-z0-9._-]{2,30}$/.test(lineId)) return fail("LINE ID ใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข และ . _ - (2-30 ตัว)");
+    if (want === "0") { lineId = ""; stkNo = true; }
+    else if (want === "skip") { lineId = ""; }
+    else {
+      if (!lineId) return fail("กรุณากรอก LINE ID เพื่อรับ Gift สติ๊กเกอร์ LINE");
+      if (!/^@?[A-Za-z0-9._-]{2,30}$/.test(lineId)) return fail("LINE ID ใช้ได้เฉพาะตัวอักษรอังกฤษ ตัวเลข และ . _ - (2-30 ตัว)");
+    }
   }
 
   const file = form.get("file");
@@ -205,7 +212,7 @@ async function submitReceipt(req: Request) {
   const member = prep.member || {};
   const row = {
     client_key: clientKey, line_uid: c.uid!,
-    member: { ...member, lineName: String(c.profile?.name || ""), ...(lineId ? { lineId } : {}) },
+    member: { ...member, lineName: String(c.profile?.name || ""), ...(lineId ? { lineId } : {}), ...(stkNo ? { stkNo: true } : {}) },
     survey: survey.answers,
     file_path: filePath, file_mime: mime, file_name: String(file.name || "").slice(0, 200), file_size: bytes.length,
     file_sha256: sha, preview_path: lineImagePath, preview_url: previewUrl,
