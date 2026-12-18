@@ -1,5 +1,5 @@
 // สร้างอัตโนมัติจาก Members.gs ด้วย tools/gas-port/extract.mjs (target admin-read) — ห้ามแก้ไฟล์นี้ตรงๆ
-// ให้รันสคริปต์ใหม่แทน — 142 รายการ (94 ฟังก์ชัน)
+// ให้รันสคริปต์ใหม่แทน — 146 รายการ (98 ฟังก์ชัน)
 /* eslint-disable */
 export function createGas(env) {
   const { SpreadsheetApp, CacheService, PropertiesService, Utilities, Logger, LockService, Session, Date,
@@ -29,7 +29,7 @@ function ensureMembersSheet_() {
     if (sheet.getLastColumn() < 15) sheet.getRange(1, 15).setValue('ให้รางวัลแนะนำเพื่อนแล้ว(TRUE/FALSE)');
     // ⚡ เพิ่ม — คอลัมน์ 16-18: สถานะบล็อก LINE OA ของลูกค้าคนนี้ (TRUE/FALSE), เวลาที่เช็คล่าสุด, และเวลาที่
     // "เช็คเจอว่าบล็อกครั้งแรก" (ประมาณ ไม่ใช่เวลาที่กดบล็อกจริง เพราะ LINE ไม่มี webhook แจ้งตอนนี้ รู้ได้แค่
-    // ช่วงระหว่างเช็คสองรอบล่าสุดเท่านั้น) อัปเดตโดย syncBlockedMembersStatus() (เช็คทุกคนพร้อมกัน จาก
+    // ช่วงระหว่างเช็คสองรอบล่าสุดเท่านั้น) อัปเดตโดย syncBlockedMembersStatusM_() (เช็คทุกคนพร้อมกัน จาก
     // followers/ids) หรือ markMemberBlockedStatus_() (อัปเดตทันทีทีละคน ตอน sendLineMessages_ ส่งข้อความ
     // แล้วเจอสัญญาณว่าโดนบล็อก) — ถ้าปลดบล็อกแล้วบล็อกใหม่ภายหลัง จะนับเป็นรอบใหม่ (รีเซ็ตเวลาให้)
     if (sheet.getLastColumn() < 16) sheet.getRange(1, 16).setValue('บล็อก LINE OA แล้ว(TRUE/FALSE)');
@@ -677,6 +677,16 @@ function bulkProductsFor_(retailCats) {
   return { items: items, tiers: BULK_TIERS_, min: BULK_TIERS_[0], pointsPerCase: cfg.pointsPerCase };
 }
 
+function promoKeywords_(restriction) {
+  return String(restriction || '').split(',').map(function (k) { return k.trim(); }).filter(Boolean);
+}
+
+function promoIsBulk_(restriction) { return String(restriction || '').indexOf(BULK_NAME_TAG_) !== -1; }
+
+function promoRestrictionText_(restriction, sep) {
+  return promoKeywords_(restriction).map(function (k) { return k === BULK_NAME_TAG_ ? 'สินค้าขายส่งยกลังทุกรายการ' : k; }).join(sep || ', ');
+}
+
 var SHOP_MAX_QTY_HEADER_ = 'จำกัดต่อออเดอร์';
 
 var SHOP_MAX_CASE_DEFAULT_ = 4;
@@ -984,7 +994,7 @@ function getBirthdayPromoConfig_() {
       }
       fallback[mode].lineMessage = String(src.lineMessage || '');
       fallback[mode].rewards = (Array.isArray(src.rewards) ? src.rewards : []).map(normalizeBirthdayPromoReward_);
-      fallback[mode].cardStyle = (src.cardStyle === 'deal' || src.cardStyle === 'dealL' || src.cardStyle === 'dealP' || src.cardStyle === 'dealN') ? src.cardStyle : birthdayCardStyle_(src.cardStyle);
+      fallback[mode].cardStyle = (src.cardStyle === 'deal' || src.cardStyle === 'dealL' || src.cardStyle === 'dealP' || src.cardStyle === 'dealN' || src.cardStyle === 'dealO' || src.cardStyle === 'dealQ') ? src.cardStyle : birthdayCardStyle_(src.cardStyle);
       if (/^deal/.test(fallback[mode].cardStyle)) fallback[mode].deal = birthdayDealGet_(mode);   // ⚡ (6/11/69) แบบ K (เก็บแยก property)
       fallback[mode].images = birthdayCardImages_(src.images);
       fallback[mode].look = birthdayCardLook_(src.look);
@@ -1042,6 +1052,9 @@ function normalizeBirthdayPromoReward_(src) {
     restriction: String(src.restriction || '').trim(),
     freeProduct: String(src.freeProduct || '').trim(),
     freeQty: Math.max(0, parseFloat(src.freeQty) || 0),
+    // ⚡ (30/11/69) ซื้อครบแถม: ส่วนลดของชิ้นที่แถม % เหมือนโปรส่วนลด (ว่าง = 100% แถมฟรี) — ลดชิ้นที่ถูกที่สุดในตะกร้าอัตโนมัติ
+    freeDiscountPercent: (src.freeDiscountPercent === '' || src.freeDiscountPercent === null || src.freeDiscountPercent === undefined || isNaN(parseFloat(src.freeDiscountPercent)))
+      ? '' : Math.max(0, Math.min(100, parseFloat(src.freeDiscountPercent))),
     // ⚡ เพิ่ม (29/9/69) — ติ๊ก = สิทธิ์วันเกิดใบนี้ใช้ร่วมกับคูปอง/ส่วนลดอื่นได้ (เหมือนช่องติ๊กของสิทธิพิเศษสมาชิก)
     stackable: src.stackable === true || src.stackable === 'true',
     // ⚡ (4/11/69) ใช้สิทธิ์ได้กี่ครั้ง (กี่ออเดอร์) ในช่วงวันเกิด — แจก N ใบ · ว่าง = 1
@@ -1091,6 +1104,16 @@ function autoPrivilegeTicketText_(row) {
 function autoTicketTextFor_(type, value, restriction, freeQty, freeDiscountPercent) {
   type = String(type || '');
   var products = String(restriction || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  // ⚡ (18/12/69) โปรขายส่งยกลัง: บอกว่าเป็นขายส่ง + นับเป็นลัง
+  if (promoIsBulk_(restriction) && !isShippingPromoType_(type)) {
+    var bv_ = parseFloat(value) || 0, bt_ = promoRestrictionText_(restriction);
+    if (type === 'percent') return '📦 ขายส่งยกลัง ลด ' + bv_ + '% · ' + bt_;
+    if (type === 'fixed') return '📦 ขายส่งยกลัง ลดลังละ ' + bv_ + ' บาท · ' + bt_;
+    if (type === 'bogo') {
+      var bp_ = parseFloat(freeDiscountPercent), bq_ = parseFloat(freeQty) || 1;
+      return '📦 ขายส่งยกลัง ซื้อครบ ' + (bv_ || 1) + ' ลัง ' + (isNaN(bp_) || bp_ >= 100 ? 'แถม ' + bq_ + ' ลัง' : 'ลังถัดไปลด ' + bp_ + '%' + (bq_ > 1 ? ' (' + bq_ + ' ลัง)' : '')) + ' · ' + bt_;
+    }
+  }
   if (type === 'percent' && products.length) return 'ลด ' + (parseFloat(value) || 0) + '% เฉพาะ ' + products.join(', ');
   // ⚡ เพิ่ม (6/10/69) — ค่าส่งราคาพิเศษที่ส่งฟรีเมื่อซื้อครบ N ชิ้น (หน้าร้านไม่รู้ N เอง)
   if (type === 'ship_price' && shipFreeRuleText_(freeQty) && (parseFloat(value) || 0) > 0) return 'ค่าส่ง ' + (parseFloat(value) || 0) + ' บาท · ' + shipFreeRuleText_(freeQty);
@@ -1557,6 +1580,8 @@ function getCouponAudienceInfoByCode_() {
   });
   return out;
 }
+
+function isShippingPromoType_(type) { return type === 'ship_percent' || type === 'ship_fixed' || type === 'ship_price'; }
 
 var COD_SCAN_ROWS_ = 3000;
 

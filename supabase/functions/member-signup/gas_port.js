@@ -1,5 +1,5 @@
 // สร้างอัตโนมัติจาก Members.gs ด้วย tools/gas-port/extract.mjs (target member-signup) — ห้ามแก้ไฟล์นี้ตรงๆ
-// ให้รันสคริปต์ใหม่แทน — 49 รายการ (36 ฟังก์ชัน)
+// ให้รันสคริปต์ใหม่แทน — 54 รายการ (40 ฟังก์ชัน)
 /* eslint-disable */
 export function createGas(env) {
   const { SpreadsheetApp, CacheService, PropertiesService, Utilities, Logger, LockService, Session, Date,
@@ -29,7 +29,7 @@ function ensureMembersSheet_() {
     if (sheet.getLastColumn() < 15) sheet.getRange(1, 15).setValue('ให้รางวัลแนะนำเพื่อนแล้ว(TRUE/FALSE)');
     // ⚡ เพิ่ม — คอลัมน์ 16-18: สถานะบล็อก LINE OA ของลูกค้าคนนี้ (TRUE/FALSE), เวลาที่เช็คล่าสุด, และเวลาที่
     // "เช็คเจอว่าบล็อกครั้งแรก" (ประมาณ ไม่ใช่เวลาที่กดบล็อกจริง เพราะ LINE ไม่มี webhook แจ้งตอนนี้ รู้ได้แค่
-    // ช่วงระหว่างเช็คสองรอบล่าสุดเท่านั้น) อัปเดตโดย syncBlockedMembersStatus() (เช็คทุกคนพร้อมกัน จาก
+    // ช่วงระหว่างเช็คสองรอบล่าสุดเท่านั้น) อัปเดตโดย syncBlockedMembersStatusM_() (เช็คทุกคนพร้อมกัน จาก
     // followers/ids) หรือ markMemberBlockedStatus_() (อัปเดตทันทีทีละคน ตอน sendLineMessages_ ส่งข้อความ
     // แล้วเจอสัญญาณว่าโดนบล็อก) — ถ้าปลดบล็อกแล้วบล็อกใหม่ภายหลัง จะนับเป็นรอบใหม่ (รีเซ็ตเวลาให้)
     if (sheet.getLastColumn() < 16) sheet.getRange(1, 16).setValue('บล็อก LINE OA แล้ว(TRUE/FALSE)');
@@ -535,6 +535,18 @@ function registerMember(idToken, phoneNumber, fullName, birthday, referrerCode) 
   return successPayload_;
 }
 
+var BULK_NAME_TAG_ = '(ขายส่ง)';
+
+function promoKeywords_(restriction) {
+  return String(restriction || '').split(',').map(function (k) { return k.trim(); }).filter(Boolean);
+}
+
+function promoIsBulk_(restriction) { return String(restriction || '').indexOf(BULK_NAME_TAG_) !== -1; }
+
+function promoRestrictionText_(restriction, sep) {
+  return promoKeywords_(restriction).map(function (k) { return k === BULK_NAME_TAG_ ? 'สินค้าขายส่งยกลังทุกรายการ' : k; }).join(sep || ', ');
+}
+
 function ensurePrivilegesSheet_() {
   if (_sheetCache_.privileges) return _sheetCache_.privileges;
   var ss = SpreadsheetApp.openById(MEMBERS_SHEET_ID);
@@ -695,6 +707,16 @@ function autoPrivilegeTicketText_(row) {
 function autoTicketTextFor_(type, value, restriction, freeQty, freeDiscountPercent) {
   type = String(type || '');
   var products = String(restriction || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  // ⚡ (18/12/69) โปรขายส่งยกลัง: บอกว่าเป็นขายส่ง + นับเป็นลัง
+  if (promoIsBulk_(restriction) && !isShippingPromoType_(type)) {
+    var bv_ = parseFloat(value) || 0, bt_ = promoRestrictionText_(restriction);
+    if (type === 'percent') return '📦 ขายส่งยกลัง ลด ' + bv_ + '% · ' + bt_;
+    if (type === 'fixed') return '📦 ขายส่งยกลัง ลดลังละ ' + bv_ + ' บาท · ' + bt_;
+    if (type === 'bogo') {
+      var bp_ = parseFloat(freeDiscountPercent), bq_ = parseFloat(freeQty) || 1;
+      return '📦 ขายส่งยกลัง ซื้อครบ ' + (bv_ || 1) + ' ลัง ' + (isNaN(bp_) || bp_ >= 100 ? 'แถม ' + bq_ + ' ลัง' : 'ลังถัดไปลด ' + bp_ + '%' + (bq_ > 1 ? ' (' + bq_ + ' ลัง)' : '')) + ' · ' + bt_;
+    }
+  }
   if (type === 'percent' && products.length) return 'ลด ' + (parseFloat(value) || 0) + '% เฉพาะ ' + products.join(', ');
   // ⚡ เพิ่ม (6/10/69) — ค่าส่งราคาพิเศษที่ส่งฟรีเมื่อซื้อครบ N ชิ้น (หน้าร้านไม่รู้ N เอง)
   if (type === 'ship_price' && shipFreeRuleText_(freeQty) && (parseFloat(value) || 0) > 0) return 'ค่าส่ง ' + (parseFloat(value) || 0) + ' บาท · ' + shipFreeRuleText_(freeQty);
@@ -790,6 +812,8 @@ function shipFreeRuleText_(freeQty) {
   if (r.amount) parts.push('ยอดครบ ' + r.amount.toLocaleString('th-TH') + ' บาท');
   return parts.length ? parts.join(' หรือ ') + ' ส่งฟรี' : '';
 }
+
+function isShippingPromoType_(type) { return type === 'ship_percent' || type === 'ship_fixed' || type === 'ship_price'; }
 
   return { registerMember };
 }

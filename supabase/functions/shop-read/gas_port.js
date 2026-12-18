@@ -1,5 +1,5 @@
 // สร้างอัตโนมัติจาก Members.gs ด้วย tools/gas-port/extract.mjs (target shop-read) — ห้ามแก้ไฟล์นี้ตรงๆ
-// ให้รันสคริปต์ใหม่แทน — 229 รายการ (156 ฟังก์ชัน)
+// ให้รันสคริปต์ใหม่แทน — 238 รายการ (165 ฟังก์ชัน)
 /* eslint-disable */
 export function createGas(env) {
   const { SpreadsheetApp, CacheService, PropertiesService, Utilities, Logger, LockService, Session, Date,
@@ -699,6 +699,16 @@ function bulkConfig_() {
   };
 }
 
+function bulkTierIndex_(cases) {
+  for (var i = BULK_TIERS_.length - 1; i >= 0; i--) if (cases >= BULK_TIERS_[i]) return i;
+  return -1;
+}
+
+function bulkTierLabel_(i) {
+  if (i < 0) return '';
+  return BULK_TIERS_[i] + (i + 1 < BULK_TIERS_.length ? '–' + (BULK_TIERS_[i + 1] - 1) : '+') + ' ลัง';
+}
+
 function bulkProductsFor_(retailCats) {
   var cfg = bulkConfig_(), hidden = {}, stockSet = {};
   cfg.hidden.forEach(function (k) { hidden[k] = true; });
@@ -764,6 +774,60 @@ function bulkProductsFor_(retailCats) {
     if (twin) it.retail = Math.round(twin.retail / twin.units * it.units);
   });
   return { items: items, tiers: BULK_TIERS_, min: BULK_TIERS_[0], pointsPerCase: cfg.pointsPerCase };
+}
+
+function bulkOrderPlan_(itemsJson, bulk, opts) {
+  opts = opts || {};
+  var input = [];
+  try { input = JSON.parse(itemsJson || '[]') || []; } catch (e) { return { error: 'ข้อมูลตะกร้าไม่ถูกต้อง' }; }
+  if (!bulk || !bulk.items) return { error: 'ยังไม่เปิดขายส่ง' };
+  if (input.some(function (it) { return !it || !it.bulk; })) return { error: 'สินค้าขายส่งกับขายปลีกต้องแยกสั่งคนละออเดอร์' };
+  var byKey = {};
+  bulk.items.forEach(function (it) { byKey[it.key] = it; });
+  var lines = [], cases = 0;
+  for (var i = 0; i < input.length; i++) {
+    var b = byKey[String(input[i].name)], qty = Math.floor(parseFloat(input[i].qty) || 0);
+    if (!b || b.hidden) return { error: 'ไม่พบสินค้าขายส่ง: ' + input[i].name + ' (กรุณาโหลดหน้าใหม่)' };
+    if (qty <= 0) continue;
+    if (b.minQty && qty < b.minQty && !opts.admin) return { error: b.name + (b.size ? ' ' + b.size : '') + ' สั่งขั้นต่ำ ' + b.minQty + ' ลัง (ตอนนี้ ' + qty + ' ลัง)' };
+    lines.push({ b: b, qty: qty });
+    cases += qty;
+  }
+  if (cases < bulk.min && !opts.admin) return { error: 'ขายส่งสั่งขั้นต่ำ ' + bulk.min + ' ลัง (ตอนนี้ ' + cases + ' ลัง)' };
+  if (!cases) return { error: 'กรุณาเพิ่มสินค้าขายส่ง' };
+  var idx = bulkTierIndex_(cases), subtotal = 0, weight = 0, stockItems = [];
+  var items = lines.map(function (l) {
+    var price = l.b.tiers[Math.max(0, idx)];
+    var op_ = opts.prices && opts.prices.hasOwnProperty(l.b.key) ? parseFloat(opts.prices[l.b.key]) : NaN;
+    if (isFinite(op_) && op_ >= 0) price = op_;   // ⚡ (9/11/69) แอดมินแก้ราคาต่อลังเอง
+    subtotal += price * l.qty; weight += l.b.weightG * l.qty;
+    if (l.b.stock) stockItems.push({ name: l.b.name + (l.b.size ? ' ' + l.b.size : '') + ' (' + l.b.units + ' ' + l.b.unitWord + ')', qty: l.qty });
+    return { name: l.b.key, qty: l.qty, price: price };
+  });
+  var points = Math.round(cases * bulk.pointsPerCase);
+  return { items: items, cases: cases, tierIdx: idx, subtotal: subtotal, weight: weight, points: points, stockJson: JSON.stringify(stockItems),
+    token: '📦 ขายส่งยกลัง: ' + cases + ' ลัง ราคาขั้น ' + (bulkTierLabel_(idx) || 'ต่ำกว่า ' + BULK_TIERS_[0] + ' ลัง') + (opts.admin && opts.prices && Object.keys(opts.prices).length ? ' (แอดมินกำหนดราคา)' : '') + ' (+' + points + ' คะแนน)' };
+}
+
+function promoKeywords_(restriction) {
+  return String(restriction || '').split(',').map(function (k) { return k.trim(); }).filter(Boolean);
+}
+
+function promoIsBulk_(restriction) { return String(restriction || '').indexOf(BULK_NAME_TAG_) !== -1; }
+
+function promoIsRetail_(restriction) {
+  var ks = promoKeywords_(restriction);
+  return !ks.length || ks.some(function (k) { return k.indexOf(BULK_NAME_TAG_) === -1; });
+}
+
+function cartIsBulk_(items) {
+  return (items || []).some(function (it) { return it && (it.bulk || String(it.name || '').indexOf(BULK_NAME_TAG_) !== -1); });
+}
+
+function promoFitsCart_(restriction, items) { return cartIsBulk_(items) ? promoIsBulk_(restriction) : promoIsRetail_(restriction); }
+
+function promoRestrictionText_(restriction, sep) {
+  return promoKeywords_(restriction).map(function (k) { return k === BULK_NAME_TAG_ ? 'สินค้าขายส่งยกลังทุกรายการ' : k; }).join(sep || ', ');
 }
 
 var SHOP_MAX_QTY_HEADER_ = 'จำกัดต่อออเดอร์';
@@ -1383,6 +1447,7 @@ function getAllPrivilegesWithDiscount_(lineUid, subtotal, items, priceMap, shipp
       if (isExpired_(expiry, now)) return;
       var minPurchase = parseFloat(row[13]) || 0;
       if (minPurchase > 0 && (subtotal || 0) < minPurchase) return;
+      if (!promoFitsCart_(row[10], itemsSafe)) return;   // ⚡ (18/12/69) โปรขายส่ง ↔ ตะกร้าขายส่ง
       var type = String(row[2]);
       var value = parseFloat(row[3]) || 0;
       var promo = { type: type, value: value, restriction: row[10], freeProduct: row[11], freeQty: row[12], freeDiscountPercent: row[14],
@@ -1421,6 +1486,16 @@ function autoPrivilegeTicketText_(row) {
 function autoTicketTextFor_(type, value, restriction, freeQty, freeDiscountPercent) {
   type = String(type || '');
   var products = String(restriction || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+  // ⚡ (18/12/69) โปรขายส่งยกลัง: บอกว่าเป็นขายส่ง + นับเป็นลัง
+  if (promoIsBulk_(restriction) && !isShippingPromoType_(type)) {
+    var bv_ = parseFloat(value) || 0, bt_ = promoRestrictionText_(restriction);
+    if (type === 'percent') return '📦 ขายส่งยกลัง ลด ' + bv_ + '% · ' + bt_;
+    if (type === 'fixed') return '📦 ขายส่งยกลัง ลดลังละ ' + bv_ + ' บาท · ' + bt_;
+    if (type === 'bogo') {
+      var bp_ = parseFloat(freeDiscountPercent), bq_ = parseFloat(freeQty) || 1;
+      return '📦 ขายส่งยกลัง ซื้อครบ ' + (bv_ || 1) + ' ลัง ' + (isNaN(bp_) || bp_ >= 100 ? 'แถม ' + bq_ + ' ลัง' : 'ลังถัดไปลด ' + bp_ + '%' + (bq_ > 1 ? ' (' + bq_ + ' ลัง)' : '')) + ' · ' + bt_;
+    }
+  }
   if (type === 'percent' && products.length) return 'ลด ' + (parseFloat(value) || 0) + '% เฉพาะ ' + products.join(', ');
   // ⚡ เพิ่ม (6/10/69) — ค่าส่งราคาพิเศษที่ส่งฟรีเมื่อซื้อครบ N ชิ้น (หน้าร้านไม่รู้ N เอง)
   if (type === 'ship_price' && shipFreeRuleText_(freeQty) && (parseFloat(value) || 0) > 0) return 'ค่าส่ง ' + (parseFloat(value) || 0) + ' บาท · ' + shipFreeRuleText_(freeQty);
@@ -2311,7 +2386,7 @@ function calcPromoDiscount_(promo, items, priceMap, shippingCost) {
     // ⚡ เพิ่ม (11/10/69) — ของแถมที่ทีมงานต้องหยิบเพิ่ม (ซื้อครบแต่ยังไม่ได้ใส่ชิ้นแถมในตะกร้า): รูปเดียวกับของแถม
     // โปรขายราคาพิเศษ หน้าชำระเงินให้ลูกค้าเลือกรสเอง (สินค้าแถม > 1 ตัว) ส่งกลับมาทาง giftChoices
     // ใส่ครบชุดในตะกร้าเอง = ลดราคาชิ้นที่แถมเหมือนเดิม (ไม่มีของต้องหยิบ)
-    if (physicalFreeQty > 0 && freeProductName) result.freeGifts = [{ name: freeProductName, qty: physicalFreeQty, unit: 'ชิ้น' }];
+    if (physicalFreeQty > 0 && freeProductName) result.freeGifts = [{ name: freeProductName, qty: physicalFreeQty, unit: promoIsBulk_(freeProductName) ? 'ลัง' : 'ชิ้น' }];
     return result;
   }
 
@@ -2524,6 +2599,7 @@ function findAutoCoupons_(subtotal, items, priceMap, shippingCost, memberTierKey
       if (!isEligibleRow_(row)) return;
       var type = String(row[1]);
       var restriction = String(row[9] || '').trim();
+      if (!promoFitsCart_(restriction, items)) return;   // ⚡ (18/12/69) โปรขายส่ง ↔ ตะกร้าขายส่ง
       var meta = { row: row, idx: idx, type: type, restriction: restriction };
       if (isShippingPromoType_(type)) shippingMetas.push(meta);
       else if (restriction) specificMetas.push(meta);
@@ -2618,18 +2694,21 @@ function validateCoupon_(code, subtotal, items, priceMap, shippingCost, memberTi
       if (maxUses > 0 && usedCount >= maxUses) return { error: 'โค้ดนี้ถูกใช้ครบจำนวนแล้ว' };
       var type = String(row[1]);
       var restriction = row[9];
+      // ⚡ (18/12/69) โค้ดขายส่งยกลัง ↔ ตะกร้าขายส่ง
+      if (!promoFitsCart_(restriction, items)) return { error: cartIsBulk_(items) ? 'โค้ดนี้ใช้กับสินค้าขายปลีก ใช้กับออเดอร์ขายส่งยกลังไม่ได้' : 'โค้ดนี้ใช้กับออเดอร์ขายส่งยกลังเท่านั้น (เลือกสินค้าที่แท็บ 📦 ขายส่งยกลัง)' };
       if ((type === 'percent' || type === 'fixed' || type === 'price') && restriction) {
         var eligibleInfo = items ? computeEligibleInfo_(items, restriction) : { subtotal: 0, qty: 0 };
         if (eligibleInfo.subtotal <= 0) {
           var restrictionValueText_ = type === 'percent' ? ('ลด ' + row[2] + '%') : (type === 'price' ? ('ราคาพิเศษ ' + row[2] + ' บาท') : ('ลด ' + row[2] + ' บาท'));
-          return { error: 'โค้ดนี้' + restrictionValueText_ + ' เฉพาะสินค้า: ' + restriction + ' (ไม่มีสินค้านี้ในตะกร้า)' };
+          return { error: 'โค้ดนี้' + restrictionValueText_ + ' เฉพาะสินค้า: ' + promoRestrictionText_(restriction) + ' (ไม่มีสินค้านี้ในตะกร้า)' };
         }
       }
       if (type === 'bogo') {
         var eligibleBogo = items ? computeEligibleInfo_(items, restriction) : { subtotal: 0, qty: 0 };
         var requiredQty = parseFloat(row[2]) || 1;
         if (eligibleBogo.qty < requiredQty) {
-          return { error: 'โค้ดนี้ต้องซื้อ' + (restriction ? (restriction + ' ') : '') + 'ให้ครบ ' + requiredQty + ' ชิ้นก่อน (ตอนนี้มี ' + eligibleBogo.qty + ' ชิ้น)' };
+          var u_ = promoIsBulk_(restriction) ? 'ลัง' : 'ชิ้น';
+          return { error: 'โค้ดนี้ต้องซื้อ' + (restriction ? (promoRestrictionText_(restriction) + ' ') : '') + 'ให้ครบ ' + requiredQty + ' ' + u_ + 'ก่อน (ตอนนี้มี ' + eligibleBogo.qty + ' ' + u_ + ')' };
         }
       }
       var promo = { type: type, value: row[2], restriction: restriction, freeProduct: row[11], freeQty: row[12], freeDiscountPercent: row[14] };
@@ -2788,7 +2867,17 @@ function checkShopDiscounts(idToken, couponCode, subtotal, itemsJson, excludePri
     // ⚡ เพิ่ม (21/10/69) — แอดมินคีย์ออเดอร์: ราคาเอง / ค่าส่งเอง / ส่วนลดท้ายบิล (กติกาเดียวกับ createShopOrder)
     var adminExtra_ = (typeof ADMIN_SHOP_EXTRA_ !== 'undefined' && ADMIN_SHOP_EXTRA_) || null;
     if (adminExtra_) adminShopApplyPrices_(priceMap, adminExtra_);
-    var items = rawItems.map(function (it) {
+    // ⚡ (18/12/69) ตะกร้าขายส่งยกลัง: ราคาตามขั้น (ต่อลัง) · ค่าส่งชำระปลายทาง (0) · ใช้ได้เฉพาะโปรขายส่ง · ไม่แลกคะแนน
+    var bulkPlan_ = null;
+    if (cartIsBulk_(rawItems) && (!adminExtra_ || adminExtra_.bulkMode)) {
+      bulkPlan_ = bulkOrderPlan_(JSON.stringify(rawItems.map(function (it) { return { name: it.name, qty: it.qty, bulk: true }; })),
+        productsResult.bulk, adminExtra_ ? { admin: true, prices: adminExtra_.prices } : null);
+      if (bulkPlan_.error) return { success: false, error: bulkPlan_.error };
+      bulkPlan_.items.forEach(function (it) { priceMap[it.name] = it.price; });
+      subtotal = bulkPlan_.subtotal;
+      pointsToRedeem = 0;
+    }
+    var items = bulkPlan_ ? bulkPlan_.items : rawItems.map(function (it) {
       return { name: it.name, qty: parseFloat(it.qty) || 0, price: priceMap.hasOwnProperty(it.name) ? priceMap[it.name] : 0 };
     });
 
@@ -2796,8 +2885,8 @@ function checkShopDiscounts(idToken, couponCode, subtotal, itemsJson, excludePri
     rawItems.forEach(function (it) {
       totalWeightG += (parseFloat(it.qty) || 0) * (weightMap.hasOwnProperty(it.name) ? weightMap[it.name] : 0);
     });
-    var shippingCost = calcShippingCost_(totalWeightG);
-    if (adminExtra_ && adminExtra_.shipping !== null) shippingCost = adminExtra_.shipping;
+    var shippingCost = bulkPlan_ ? 0 : calcShippingCost_(totalWeightG);
+    if (adminExtra_ && adminExtra_.shipping !== null && !bulkPlan_) shippingCost = adminExtra_.shipping;
 
     // ⚡ แก้ (perf) — คำนวณสิทธิพิเศษทั้งหมดครั้งเดียวแล้วกรอง exclude เอง (logic เดียวกับใน
     // getAppliedPrivileges_ ทุกประการ) แทนที่จะเรียกทั้ง getAppliedPrivileges_ และ
@@ -2877,7 +2966,7 @@ function checkShopDiscounts(idToken, couponCode, subtotal, itemsJson, excludePri
     var repeatPromo = null;
     // เช็คก่อนว่ามีโปรซื้อซ้ำที่เข้าเงื่อนไขหรือไม่ แล้วค่อยอ่านประวัติ Revenue ทั้งชีต
     // ถ้าไม่มีโปรนี้ จะไม่ต้องสแกนออเดอร์เก่าเลย ทำให้เข้าหน้าชำระเงินเร็วขึ้นมาก
-    var repeatConfigPreview_ = getActiveRepeatBonusConfig_(items, subtotal);
+    var repeatConfigPreview_ = bulkPlan_ ? null : getActiveRepeatBonusConfig_(items, subtotal);
     if (repeatConfigPreview_ && memberRow_) {
       var phoneForPromo_ = String(memberRow_[3] || '');
       if (phoneForPromo_ && countPriorOrdersThisMonth_(phoneForPromo_, existingOrderId) > 0) {
@@ -3081,7 +3170,8 @@ function recalcOrderDiscounts_(lineUid, billInfo, remark, excludeOrderId) {
     });
   }
   var totalWeightG = items.reduce(function (s, it) { return s + it.qty * (weightMap[it.name] || 0); }, 0);
-  var shippingCost = calcShippingCost_(totalWeightG);
+  var bulkOrder_ = cartIsBulk_(items);   // ⚡ (18/12/69) ออเดอร์ขายส่งยกลัง: ค่าส่งชำระปลายทาง · ไม่มีโปรซื้อซ้ำ
+  var shippingCost = bulkOrder_ ? 0 : calcShippingCost_(totalWeightG);
 
   var memberRowIndex = findMemberRowIndex_(lineUid);
   var memberTierKey_ = '';
@@ -3120,7 +3210,7 @@ function recalcOrderDiscounts_(lineUid, billInfo, remark, excludeOrderId) {
   var couponProductDiscount = couponResults.reduce(function (s, c) { return s + (c.productDiscount || 0); }, 0);
   var couponShippingDiscount = couponResults.reduce(function (s, c) { return s + (c.shippingDiscount || 0); }, 0);
 
-  var repeatCandidate_ = getActiveRepeatBonusConfig_(items, subtotal, new Date());
+  var repeatCandidate_ = bulkOrder_ ? null : getActiveRepeatBonusConfig_(items, subtotal, new Date());
   var priorOrdersThisMonth_ = repeatCandidate_ ? countPriorOrdersThisMonth_(billInfo.phone, excludeOrderId) : 0;
   var repeatConfig_ = priorOrdersThisMonth_ > 0 ? repeatCandidate_ : null;
   var repeatBonusDiscount_ = 0;

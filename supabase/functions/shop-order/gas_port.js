@@ -1,5 +1,5 @@
 // สร้างอัตโนมัติจาก Members.gs ด้วย tools/gas-port/extract.mjs (target shop-order) — ห้ามแก้ไฟล์นี้ตรงๆ
-// ให้รันสคริปต์ใหม่แทน — 231 รายการ (156 ฟังก์ชัน)
+// ให้รันสคริปต์ใหม่แทน — 237 รายการ (162 ฟังก์ชัน)
 /* eslint-disable */
 export function createGas(env) {
   const { SpreadsheetApp, CacheService, PropertiesService, Utilities, Logger, LockService, Session, Date,
@@ -708,6 +708,27 @@ function bulkOrderPlan_(itemsJson, bulk, opts) {
   var points = Math.round(cases * bulk.pointsPerCase);
   return { items: items, cases: cases, tierIdx: idx, subtotal: subtotal, weight: weight, points: points, stockJson: JSON.stringify(stockItems),
     token: '📦 ขายส่งยกลัง: ' + cases + ' ลัง ราคาขั้น ' + (bulkTierLabel_(idx) || 'ต่ำกว่า ' + BULK_TIERS_[0] + ' ลัง') + (opts.admin && opts.prices && Object.keys(opts.prices).length ? ' (แอดมินกำหนดราคา)' : '') + ' (+' + points + ' คะแนน)' };
+}
+
+function promoKeywords_(restriction) {
+  return String(restriction || '').split(',').map(function (k) { return k.trim(); }).filter(Boolean);
+}
+
+function promoIsBulk_(restriction) { return String(restriction || '').indexOf(BULK_NAME_TAG_) !== -1; }
+
+function promoIsRetail_(restriction) {
+  var ks = promoKeywords_(restriction);
+  return !ks.length || ks.some(function (k) { return k.indexOf(BULK_NAME_TAG_) === -1; });
+}
+
+function cartIsBulk_(items) {
+  return (items || []).some(function (it) { return it && (it.bulk || String(it.name || '').indexOf(BULK_NAME_TAG_) !== -1); });
+}
+
+function promoFitsCart_(restriction, items) { return cartIsBulk_(items) ? promoIsBulk_(restriction) : promoIsRetail_(restriction); }
+
+function promoRestrictionText_(restriction, sep) {
+  return promoKeywords_(restriction).map(function (k) { return k === BULK_NAME_TAG_ ? 'สินค้าขายส่งยกลังทุกรายการ' : k; }).join(sep || ', ');
 }
 
 var SHOP_MAX_QTY_HEADER_ = 'จำกัดต่อออเดอร์';
@@ -1471,6 +1492,7 @@ function getAllPrivilegesWithDiscount_(lineUid, subtotal, items, priceMap, shipp
       if (isExpired_(expiry, now)) return;
       var minPurchase = parseFloat(row[13]) || 0;
       if (minPurchase > 0 && (subtotal || 0) < minPurchase) return;
+      if (!promoFitsCart_(row[10], itemsSafe)) return;   // ⚡ (18/12/69) โปรขายส่ง ↔ ตะกร้าขายส่ง
       var type = String(row[2]);
       var value = parseFloat(row[3]) || 0;
       var promo = { type: type, value: value, restriction: row[10], freeProduct: row[11], freeQty: row[12], freeDiscountPercent: row[14],
@@ -2124,7 +2146,7 @@ function calcPromoDiscount_(promo, items, priceMap, shippingCost) {
     // ⚡ เพิ่ม (11/10/69) — ของแถมที่ทีมงานต้องหยิบเพิ่ม (ซื้อครบแต่ยังไม่ได้ใส่ชิ้นแถมในตะกร้า): รูปเดียวกับของแถม
     // โปรขายราคาพิเศษ หน้าชำระเงินให้ลูกค้าเลือกรสเอง (สินค้าแถม > 1 ตัว) ส่งกลับมาทาง giftChoices
     // ใส่ครบชุดในตะกร้าเอง = ลดราคาชิ้นที่แถมเหมือนเดิม (ไม่มีของต้องหยิบ)
-    if (physicalFreeQty > 0 && freeProductName) result.freeGifts = [{ name: freeProductName, qty: physicalFreeQty, unit: 'ชิ้น' }];
+    if (physicalFreeQty > 0 && freeProductName) result.freeGifts = [{ name: freeProductName, qty: physicalFreeQty, unit: promoIsBulk_(freeProductName) ? 'ลัง' : 'ชิ้น' }];
     return result;
   }
 
@@ -2329,6 +2351,7 @@ function findAutoCoupons_(subtotal, items, priceMap, shippingCost, memberTierKey
       if (!isEligibleRow_(row)) return;
       var type = String(row[1]);
       var restriction = String(row[9] || '').trim();
+      if (!promoFitsCart_(restriction, items)) return;   // ⚡ (18/12/69) โปรขายส่ง ↔ ตะกร้าขายส่ง
       var meta = { row: row, idx: idx, type: type, restriction: restriction };
       if (isShippingPromoType_(type)) shippingMetas.push(meta);
       else if (restriction) specificMetas.push(meta);
@@ -2423,18 +2446,21 @@ function validateCoupon_(code, subtotal, items, priceMap, shippingCost, memberTi
       if (maxUses > 0 && usedCount >= maxUses) return { error: 'โค้ดนี้ถูกใช้ครบจำนวนแล้ว' };
       var type = String(row[1]);
       var restriction = row[9];
+      // ⚡ (18/12/69) โค้ดขายส่งยกลัง ↔ ตะกร้าขายส่ง
+      if (!promoFitsCart_(restriction, items)) return { error: cartIsBulk_(items) ? 'โค้ดนี้ใช้กับสินค้าขายปลีก ใช้กับออเดอร์ขายส่งยกลังไม่ได้' : 'โค้ดนี้ใช้กับออเดอร์ขายส่งยกลังเท่านั้น (เลือกสินค้าที่แท็บ 📦 ขายส่งยกลัง)' };
       if ((type === 'percent' || type === 'fixed' || type === 'price') && restriction) {
         var eligibleInfo = items ? computeEligibleInfo_(items, restriction) : { subtotal: 0, qty: 0 };
         if (eligibleInfo.subtotal <= 0) {
           var restrictionValueText_ = type === 'percent' ? ('ลด ' + row[2] + '%') : (type === 'price' ? ('ราคาพิเศษ ' + row[2] + ' บาท') : ('ลด ' + row[2] + ' บาท'));
-          return { error: 'โค้ดนี้' + restrictionValueText_ + ' เฉพาะสินค้า: ' + restriction + ' (ไม่มีสินค้านี้ในตะกร้า)' };
+          return { error: 'โค้ดนี้' + restrictionValueText_ + ' เฉพาะสินค้า: ' + promoRestrictionText_(restriction) + ' (ไม่มีสินค้านี้ในตะกร้า)' };
         }
       }
       if (type === 'bogo') {
         var eligibleBogo = items ? computeEligibleInfo_(items, restriction) : { subtotal: 0, qty: 0 };
         var requiredQty = parseFloat(row[2]) || 1;
         if (eligibleBogo.qty < requiredQty) {
-          return { error: 'โค้ดนี้ต้องซื้อ' + (restriction ? (restriction + ' ') : '') + 'ให้ครบ ' + requiredQty + ' ชิ้นก่อน (ตอนนี้มี ' + eligibleBogo.qty + ' ชิ้น)' };
+          var u_ = promoIsBulk_(restriction) ? 'ลัง' : 'ชิ้น';
+          return { error: 'โค้ดนี้ต้องซื้อ' + (restriction ? (promoRestrictionText_(restriction) + ' ') : '') + 'ให้ครบ ' + requiredQty + ' ' + u_ + 'ก่อน (ตอนนี้มี ' + eligibleBogo.qty + ' ' + u_ + ')' };
         }
       }
       var promo = { type: type, value: row[2], restriction: restriction, freeProduct: row[11], freeQty: row[12], freeDiscountPercent: row[14] };
@@ -2579,7 +2605,7 @@ function createShopOrder(idToken, itemsJson, paymentMethod, couponCode, shipping
       bulkPlan_ = bulkOrderPlan_(itemsJson, (getShopProducts() || {}).bulk, adminExtra_ ? { admin: true, prices: adminExtra_.prices } : null);
       if (bulkPlan_.error) return { success: false, error: bulkPlan_.error };
       if (String(paymentMethod || '') === 'cod') return { success: false, error: 'ขายส่งชำระค่าสินค้าด้วยโอน/พร้อมเพย์ หรือบัตร (ค่าส่งชำระปลายทาง)' };
-      couponCode = ''; pointsToRedeem = 0; excludePrivilegeName = '';
+      pointsToRedeem = 0;   // ⚡ (18/12/69) โปรขายส่งยกลังใช้ได้แล้ว (เฉพาะโปรที่ตั้งเป็นขายส่ง) · แลกคะแนนยังไม่ได้
     }
     // ⚡ (31/10/69) แอดมินคีย์ออเดอร์ = บันทึกได้แม้สต๊อกไม่พอ (ผู้ใช้ขอ) ตัดเท่าที่มี ส่วนที่ขาดรอตัดเองตอนรับสต๊อกเข้า
     var stockCheck_ = shopStockCheck_(bulkPlan_ ? bulkPlan_.stockJson : (adminExtra_ && adminExtra_.stockItemsJson ? adminExtra_.stockItemsJson : itemsJson), String(existingOrderId || '').trim(), { noLimit: !!adminExtra_ || !!bulkPlan_ });
@@ -2667,7 +2693,7 @@ function createShopOrder(idToken, itemsJson, paymentMethod, couponCode, shipping
     var shippingCost = bulkPlan_ ? 0 : calcShippingCost_(totalWeightG);
     if (adminExtra_ && adminExtra_.shipping !== null && !bulkPlan_) shippingCost = adminExtra_.shipping;
 
-    var appliedPrivileges = bulkPlan_ ? [] : getAppliedPrivileges_(profile.sub, subtotal, excludeRowIndexes, items, priceMap, shippingCost, reservedByEdit_ ? reservedByEdit_.privilegeRows : null);
+    var appliedPrivileges = getAppliedPrivileges_(profile.sub, subtotal, excludeRowIndexes, items, priceMap, shippingCost, reservedByEdit_ ? reservedByEdit_.privilegeRows : null);
     // ⚡ (4/11/69) สิทธิ์ที่ต้องใช้คะแนน (แลกด้วยคะแนน + ชำระเงิน): คะแนนไม่พอ = ไม่ใช้สิทธิ์นั้น (ห้ามใช้แคช — จุดตัดสินใจจริง)
     var reservedPointsForOrder_ = memberRowIndex !== -1 ? getPendingPointsReservedForPhone_(phone, existingOrderId) : 0;
     appliedPrivileges = privPointsGate_(appliedPrivileges, Math.max(0, memberPoints - reservedPointsForOrder_)).privileges;
@@ -2681,7 +2707,7 @@ function createShopOrder(idToken, itemsJson, paymentMethod, couponCode, shipping
       // ⚡ แก้ (25/9/69) — โค้ดที่พิมพ์เองลดเพิ่มจากคูปองอัตโนมัติทุกใบ (กติกาเดียวกับ checkShopDiscounts)
       var rawAutoForOrder_ = findAutoCoupons_(subtotal, items, priceMap, shippingCost, memberTierKeyForCoupon_, false, countedCodes_);
       couponResults = couponResults.concat(manualResult ? withoutSameCoupon_(rawAutoForOrder_, manualResult) : rawAutoForOrder_);
-    } else if (!bulkPlan_) {
+    } else {
       couponResults = findAutoCoupons_(subtotal, items, priceMap, shippingCost, memberTierKeyForCoupon_, false, countedCodes_);
     }
 
