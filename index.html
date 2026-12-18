@@ -2220,6 +2220,9 @@ function escHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
 // ==================== ⚡ (9/11/69) ขายส่งยกลัง (Apps Script: Members.gs หัวข้อ "ขายส่งยกลัง" · แท็บ SKU Bulk) ====================
 // ปุ่มสลับ ขายปลีก | ขายส่งยกลัง — ตะกร้าแยกกัน (สลับแล้วตะกร้าอีกฝั่งยังอยู่) · ราคาตามขั้นจากลังรวมทั้งบิล คละได้
 // ไม่ใช้คูปอง/สิทธิ์/แลกคะแนน · ค่าส่งชำระปลายทาง · ได้คะแนนตามจำนวนลัง · เซิร์ฟเวอร์คิดราคาซ้ำตอนสั่งจริงเสมอ
+// ⚡ (18/12/69) โปรขายส่งยกลัง: Supabase (shop-read / shop-order) ยังเป็นโค้ดรุ่นก่อน (ยังไม่ได้ deploy) — ตะกร้าขายส่งถาม Apps Script ตรง
+//   deploy Edge Function ด้วย gas_port รุ่นที่มีโปรขายส่งแล้ว ค่อยเปลี่ยนเป็น true
+var BULK_PROMO_EDGE_READY_ = false;
 var shopMode_ = 'retail', bulkInfo_ = null, bulkByKey_ = {}, bulkKeys_ = [], otherCart_ = {};
 function showLimitModal_(html){
   var m = document.createElement('div');
@@ -3026,7 +3029,7 @@ function fetchDiscounts_(sig, idTokenParam){
   var itemsB64 = btoa(unescape(encodeURIComponent(JSON.stringify(items))));
   var tokenPromise = idTokenParam ? Promise.resolve(idTokenParam) : getFreshIdToken();
   var p = tokenPromise.then(function(idToken){
-    return callApiFast_('checkShopDiscounts', { idToken: idToken, couponCode: appliedCouponCode, subtotal: subtotal, itemsB64: itemsB64, excludePrivilegeName: excludedPrivilegeRowIndexes.join('|'), pointsToRedeem: pointsToRedeemInput_, existingOrderId: currentOrderId || '' });
+    return (shopMode_ === 'bulk' && !BULK_PROMO_EDGE_READY_ ? callApi : callApiFast_)('checkShopDiscounts', { idToken: idToken, couponCode: appliedCouponCode, subtotal: subtotal, itemsB64: itemsB64, excludePrivilegeName: excludedPrivilegeRowIndexes.join('|'), pointsToRedeem: pointsToRedeemInput_, existingOrderId: currentOrderId || '' });
   }).then(function(r){
     delete discountInFlightBySig_[sig];
     if (r && r.success) discountCacheBySig_[sig] = { result: cloneDiscount_(r), time: Date.now() };
@@ -4066,6 +4069,7 @@ function confirmSubmitOrder(){
     // ⚡ แก้ (4/10/69) — แก้ไขออเดอร์เดิม (existingOrderId) ก็ผ่าน Supabase ได้แล้ว
     var sp = { idToken: idToken, clientKey: newOrderClientKey_() };
     Object.keys(orderPayload_).forEach(function(k){ sp[k] = orderPayload_[k]; });
+    if (shopMode_ === 'bulk' && !BULK_PROMO_EDGE_READY_) return viaAppsScript();   // ⚡ (18/12/69) ดูหมายเหตุที่ BULK_PROMO_EDGE_READY_
     return createOrderViaSupabase_(sp).then(function(r){ return r || viaAppsScript(); });
   })
     .then(function(r){
