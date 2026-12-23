@@ -157,6 +157,13 @@ body{font-family:'Kanit',sans-serif;background:#f5f5f5;color:var(--td);min-heigh
 .btn-block{width:100%;height:48px;}
 .btn-outline{background:#fff;color:var(--gm);border:1.5px solid var(--gm);}
 
+/* ⚡ (23/12/69) กล่องแจ้งเลื่อนวันส่ง ด้านบนหน้าชำระเงิน */
+.ship-delay{display:flex;gap:12px;align-items:center;background:#fff7ed;border:1.5px solid #fdba74;border-left:6px solid #ea580c;border-radius:12px;padding:12px 14px;margin-bottom:16px;color:#7c2d12}
+.ship-delay .sd-ic{flex:none;width:40px;height:40px;border-radius:50%;background:#ea580c;color:#fff;display:flex;align-items:center;justify-content:center}
+.ship-delay .sd-ic svg{width:22px;height:22px}
+.ship-delay .sd-txt{font-size:14.5px;line-height:1.5}
+.ship-delay .sd-txt b:first-child{display:block;font-size:15.5px;color:#9a3412}
+.ship-delay .sd-date{color:#c2410c;font-size:16px;white-space:nowrap}
 /* เลือกวิธีชำระเงิน: ชื่อด้านบนและปุ่มไอคอนวงกลมด้านล่าง */
 .payment-methods{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:4px 16px 16px;}
 /* ⚡ เพิ่ม (19/9/69) — เมื่อเปิดเก็บเงินปลายทางจะมี 3 ปุ่ม บีบระยะห่างลงให้พอดีจอมือถือ ไม่ต้องเลื่อนแนวนอน */
@@ -452,6 +459,11 @@ button:disabled,.btn:disabled{opacity:.5;box-shadow:none;}
     </div>
 
     <div id="checkoutState" class="sh">
+      <!-- ⚡ เพิ่ม (23/12/69) — แจ้งเลื่อนวันส่งช่วงปีใหม่: ขึ้นตั้งแต่ 25 ธ.ค. 69 16:00 ถึงก่อน 4 ม.ค. 70 00:00 (เวลาไทย) ดู shipDelayNotice_ -->
+      <div id="shipDelayNotice" class="ship-delay sh" role="status">
+        <span class="sd-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 3h15v13H1z"/><path d="M16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span>
+        <span class="sd-txt"><b>ขออภัยในความไม่สะดวก</b>ทางบริษัทหยุดช่วงเทศกาลปีใหม่<br>จึงขอจัดส่งสินค้าในวันที่ <b class="sd-date">4 ม.ค. 70</b></span>
+      </div>
       <div id="discountSummary" style="margin-bottom:16px"></div>
       <div class="fg-coupon" id="couponInputRow" style="display:flex;gap:8px;margin-bottom:16px">
         <input type="text" id="couponInput" placeholder="มีโค้ดพิเศษอื่น? กรอกตรงนี้" style="flex:1;height:42px;padding:0 12px;border:1.5px solid #eee;border-radius:10px;font-size:14px;font-family:'Kanit',sans-serif">
@@ -1346,8 +1358,18 @@ function showState(id){
   // ⚡ เพิ่ม (26/8/69) — เลื่อนจอกลับขึ้นบนสุดทุกครั้งที่เปลี่ยนหน้า โดยเฉพาะตอนไปหน้าชำระเงิน (checkoutState)
   // เพราะลูกค้าอาจเลื่อนดูสินค้าลงมาลึกมากแล้วก่อนกดปุ่ม "ไปหน้าชำระเงิน" ถ้าไม่เลื่อนกลับขึ้นบนก่อน จอจะ
   // ค้างอยู่ตำแหน่งเดิม (อาจเจอ QR code ทันทีก่อนเห็นสรุปยอดสินค้า/ที่อยู่ด้านบนเลย) ให้เห็นสรุปออเดอร์ก่อนเสมอ
+  if (id === 'checkoutState') shipDelayNotice_();
   window.scrollTo(0, 0);
 }
+// ⚡ เพิ่ม (23/12/69) — แจ้งเลื่อนวันส่ง: ช่วงเวลาไทย 25 ธ.ค. 69 16:00 ถึงก่อน 4 ม.ค. 70 00:00 (หลังจากนั้นซ่อนเอง)
+var SHIP_DELAY_FROM_ = Date.parse('2026-12-25T16:00:00+07:00');
+var SHIP_DELAY_TO_ = Date.parse('2027-01-04T00:00:00+07:00');
+function shipDelayNotice_(){
+  var el = document.getElementById('shipDelayNotice'); if (!el) return;
+  var t = Date.now();
+  el.classList.toggle('sh', !(t >= SHIP_DELAY_FROM_ && t < SHIP_DELAY_TO_));
+}
+setInterval(shipDelayNotice_, 60000);
 function showErrorState(msg){
   document.getElementById('errorState').innerHTML = '<div class="ico">⚠️</div><div id="errorMsg">' + msg.replace(/</g,'&lt;') + '</div>';
   showState('errorState');
