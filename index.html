@@ -459,7 +459,7 @@ button:disabled,.btn:disabled{opacity:.5;box-shadow:none;}
     </div>
 
     <div id="checkoutState" class="sh">
-      <!-- ⚡ เพิ่ม (23/12/69) — แจ้งเลื่อนวันส่งช่วงปีใหม่: ขึ้นตั้งแต่ 25 ธ.ค. 69 16:00 ถึงก่อน 4 ม.ค. 70 00:00 (เวลาไทย) ดู shipDelayNotice_ -->
+      <!-- ⚡ เพิ่ม (23/12/69) — แจ้งเลื่อนวันส่งช่วงปีใหม่: ขึ้นตั้งแต่ 25 ธ.ค. 69 (ไม่รอ 16:00 — ผู้ใช้ขอ 25/12/69) ถึงก่อน 4 ม.ค. 70 00:00 (เวลาไทย) ดู shipDelayNotice_ -->
       <div id="shipDelayNotice" class="ship-delay sh" role="status">
         <span class="sd-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 3h15v13H1z"/><path d="M16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span>
         <span class="sd-txt"><b>ขออภัยในความไม่สะดวก</b>ทางบริษัทหยุดช่วงเทศกาลปีใหม่<br>จึงขอจัดส่งสินค้าในวันที่ <b class="sd-date">4 ม.ค. 70</b></span>
@@ -1361,8 +1361,8 @@ function showState(id){
   if (id === 'checkoutState') shipDelayNotice_();
   window.scrollTo(0, 0);
 }
-// ⚡ เพิ่ม (23/12/69) — แจ้งเลื่อนวันส่ง: ช่วงเวลาไทย 25 ธ.ค. 69 16:00 ถึงก่อน 4 ม.ค. 70 00:00 (หลังจากนั้นซ่อนเอง)
-var SHIP_DELAY_FROM_ = Date.parse('2026-12-25T16:00:00+07:00');
+// ⚡ เพิ่ม (23/12/69) — แจ้งเลื่อนวันส่ง: ช่วงเวลาไทย 25 ธ.ค. 69 00:00 (ผู้ใช้ขอให้ขึ้นเลย) ถึงก่อน 4 ม.ค. 70 00:00 (หลังจากนั้นซ่อนเอง)
+var SHIP_DELAY_FROM_ = Date.parse('2026-12-25T00:00:00+07:00');
 var SHIP_DELAY_TO_ = Date.parse('2027-01-04T00:00:00+07:00');
 function shipDelayNotice_(){
   var el = document.getElementById('shipDelayNotice'); if (!el) return;
