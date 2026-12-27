@@ -164,6 +164,12 @@ body{font-family:'Kanit',sans-serif;background:#f5f5f5;color:var(--td);min-heigh
 .ship-delay .sd-txt{font-size:14.5px;line-height:1.5}
 .ship-delay .sd-txt b:first-child{display:block;font-size:15.5px;color:#9a3412}
 .ship-delay .sd-date{color:#c2410c;font-size:16px;white-space:nowrap}
+.limit-modal .sd-pop{color:#7c2d12;border-top:6px solid #ea580c;padding:24px 20px 20px;width:100%}
+.sd-pop .sd-ic{width:56px;height:56px;margin:0 auto 12px;border-radius:50%;background:#ea580c;color:#fff;display:flex;align-items:center;justify-content:center}
+.sd-pop .sd-ic svg{width:30px;height:30px}
+.sd-pop .sd-hd{display:block;font-size:18px;color:#9a3412;margin-bottom:4px}
+.sd-pop .sd-date{display:block;font-size:26px;line-height:1.4;color:#c2410c}
+.limit-modal .sd-pop button{display:block;width:100%;min-height:46px;font-size:16px}
 /* เลือกวิธีชำระเงิน: ชื่อด้านบนและปุ่มไอคอนวงกลมด้านล่าง */
 .payment-methods{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:4px 16px 16px;}
 /* ⚡ เพิ่ม (19/9/69) — เมื่อเปิดเก็บเงินปลายทางจะมี 3 ปุ่ม บีบระยะห่างลงให้พอดีจอมือถือ ไม่ต้องเลื่อนแนวนอน */
@@ -1359,6 +1365,7 @@ function showState(id){
   // เพราะลูกค้าอาจเลื่อนดูสินค้าลงมาลึกมากแล้วก่อนกดปุ่ม "ไปหน้าชำระเงิน" ถ้าไม่เลื่อนกลับขึ้นบนก่อน จอจะ
   // ค้างอยู่ตำแหน่งเดิม (อาจเจอ QR code ทันทีก่อนเห็นสรุปยอดสินค้า/ที่อยู่ด้านบนเลย) ให้เห็นสรุปออเดอร์ก่อนเสมอ
   if (id === 'checkoutState') shipDelayNotice_();
+  if (id === 'catalogState') shipDelayPopup_();
   window.scrollTo(0, 0);
 }
 // ⚡ เพิ่ม (23/12/69) — แจ้งเลื่อนวันส่ง: ช่วงเวลาไทย 25 ธ.ค. 69 00:00 (ผู้ใช้ขอให้ขึ้นเลย) ถึงก่อน 4 ม.ค. 70 00:00 (หลังจากนั้นซ่อนเอง)
@@ -1370,6 +1377,22 @@ function shipDelayNotice_(){
   el.classList.toggle('sh', !(t >= SHIP_DELAY_FROM_ && t < SHIP_DELAY_TO_));
 }
 setInterval(shipDelayNotice_, 60000);
+// ⚡ เพิ่ม (27/12/69) — ป้ายแจ้งเลื่อนวันส่งที่หน้าแรก (เลือกสินค้า): เด้ง 1 ครั้งต่อการเปิดหน้า ปิดได้ด้วยปุ่ม "รับทราบและสั่งซื้อ" เท่านั้น
+// ใช้ช่วงเวลาเดียวกับป้ายหน้าชำระเงิน (SHIP_DELAY_FROM_ / SHIP_DELAY_TO_) เลยเลิกขึ้นเองตั้งแต่ 4 ม.ค. 70 00:00
+var shipDelayPopupShown_ = false;
+function shipDelayPopup_(){
+  var t = Date.now();
+  if (shipDelayPopupShown_ || !(t >= SHIP_DELAY_FROM_ && t < SHIP_DELAY_TO_)) return;
+  shipDelayPopupShown_ = true;
+  var m = document.createElement('div');
+  m.className = 'limit-modal';
+  m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'shipDelayPopupHd');
+  m.innerHTML = '<div class="sd-pop"><span class="sd-ic" aria-hidden="true">' + document.querySelector('#shipDelayNotice .sd-ic').innerHTML + '</span>'
+    + '<b class="sd-hd" id="shipDelayPopupHd">ขออภัยในความไม่สะดวก</b>ทางบริษัทหยุดช่วงเทศกาลปีใหม่<br>จึงขอจัดส่งสินค้าในวันที่<b class="sd-date">4 ม.ค. 70</b>'
+    + '<button type="button">รับทราบและสั่งซื้อ</button></div>';
+  m.querySelector('button').onclick = function(){ m.remove(); };
+  document.body.appendChild(m);
+}
 function showErrorState(msg){
   document.getElementById('errorState').innerHTML = '<div class="ico">⚠️</div><div id="errorMsg">' + msg.replace(/</g,'&lt;') + '</div>';
   showState('errorState');
