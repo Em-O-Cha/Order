@@ -978,6 +978,12 @@ window.SHOP_EN = {
 "แลก\nของรางวัล": "Redeem\nrewards",
 "สิทธิ์\nพิเศษ": "Special\nprivileges",
 "ข้อมูล\nสมาชิก": "Member\ninfo",
+"สั่งซื้อได้ตามปกติค่ะ": "You can still order as usual",
+"บริษัทหยุดช่วงเทศกาลปีใหม่": "We are closed for the New Year holiday",
+"เริ่มจัดส่ง": "Shipping starts",
+"วันจันทร์ที่ 4 ม.ค. 70": "Monday, 4 Jan 2027",
+"ขออภัยในความไม่สะดวก": "Sorry for the inconvenience",
+"รับทราบ เลือกสินค้าต่อ": "OK, continue shopping",
 "รถเข็น": "Cart"
 };
 (function () {

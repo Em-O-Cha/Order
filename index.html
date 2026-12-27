@@ -63,7 +63,7 @@
 <link rel="dns-prefetch" href="https://script.googleusercontent.com">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>สั่งซื้อสินค้า</title>
-<script src="shop-i18n.js?v=3"></script>
+<script src="shop-i18n.js?v=4"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700&display=swap');
 :root{
@@ -162,14 +162,20 @@ body{font-family:'Kanit',sans-serif;background:#f5f5f5;color:var(--td);min-heigh
 .ship-delay .sd-ic{flex:none;width:40px;height:40px;border-radius:50%;background:#ea580c;color:#fff;display:flex;align-items:center;justify-content:center}
 .ship-delay .sd-ic svg{width:22px;height:22px}
 .ship-delay .sd-txt{font-size:14.5px;line-height:1.5}
-.ship-delay .sd-txt b:first-child{display:block;font-size:15.5px;color:#9a3412}
+.ship-delay .sd-txt>b:first-child{display:block;font-size:15.5px;color:#9a3412}
+.ship-delay .sd-txt>span,.ship-delay .sd-txt small{display:block}
+.ship-delay .sd-txt small{font-size:13px}
 .ship-delay .sd-date{color:#c2410c;font-size:16px;white-space:nowrap}
-.limit-modal .sd-pop{color:#7c2d12;border-top:6px solid #ea580c;padding:24px 20px 20px;width:100%}
+.limit-modal .sd-pop{color:#7c2d12;padding:0 20px 20px;width:100%;overflow:hidden;font-size:16px}
+.sd-pop::before{content:"";display:block;height:6px;margin:0 -20px 22px;background:#ea580c}
 .sd-pop .sd-ic{width:56px;height:56px;margin:0 auto 12px;border-radius:50%;background:#ea580c;color:#fff;display:flex;align-items:center;justify-content:center}
 .sd-pop .sd-ic svg{width:30px;height:30px}
-.sd-pop .sd-hd{display:block;font-size:18px;color:#9a3412;margin-bottom:4px}
-.sd-pop .sd-date{display:block;font-size:26px;line-height:1.4;color:#c2410c}
-.limit-modal .sd-pop button{display:block;width:100%;min-height:46px;font-size:16px}
+.sd-pop .sd-hd{display:block;font-size:21px;line-height:1.4;color:#9a3412;margin-bottom:4px}
+.sd-pop .sd-ln{display:block}
+.sd-pop .sd-box{display:block;margin:12px 0;padding:10px 8px;background:#fff7ed;border:1px solid #fdba74;border-radius:12px}
+.sd-pop .sd-date{display:block;font-size:22px;line-height:1.4;color:#c2410c}
+.sd-pop .sd-sorry{display:block;font-size:14px}
+.limit-modal .sd-pop button{display:block;width:100%;min-height:48px;font-size:17px;font-weight:600;padding:9px 12px}
 /* เลือกวิธีชำระเงิน: ชื่อด้านบนและปุ่มไอคอนวงกลมด้านล่าง */
 .payment-methods{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:4px 16px 16px;}
 /* ⚡ เพิ่ม (19/9/69) — เมื่อเปิดเก็บเงินปลายทางจะมี 3 ปุ่ม บีบระยะห่างลงให้พอดีจอมือถือ ไม่ต้องเลื่อนแนวนอน */
@@ -468,7 +474,7 @@ button:disabled,.btn:disabled{opacity:.5;box-shadow:none;}
       <!-- ⚡ เพิ่ม (23/12/69) — แจ้งเลื่อนวันส่งช่วงปีใหม่: ขึ้นตั้งแต่ 25 ธ.ค. 69 (ไม่รอ 16:00 — ผู้ใช้ขอ 25/12/69) ถึงก่อน 4 ม.ค. 70 00:00 (เวลาไทย) ดู shipDelayNotice_ -->
       <div id="shipDelayNotice" class="ship-delay sh" role="status">
         <span class="sd-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 3h15v13H1z"/><path d="M16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span>
-        <span class="sd-txt"><b>ขออภัยในความไม่สะดวก</b>ทางบริษัทหยุดช่วงเทศกาลปีใหม่<br>จึงขอจัดส่งสินค้าในวันที่ <b class="sd-date">4 ม.ค. 70</b></span>
+        <span class="sd-txt"><b>สั่งซื้อได้ตามปกติค่ะ</b><span>บริษัทหยุดช่วงเทศกาลปีใหม่</span><span>เริ่มจัดส่ง <b class="sd-date">วันจันทร์ที่ 4 ม.ค. 70</b></span><small>ขออภัยในความไม่สะดวก</small></span>
       </div>
       <div id="discountSummary" style="margin-bottom:16px"></div>
       <div class="fg-coupon" id="couponInputRow" style="display:flex;gap:8px;margin-bottom:16px">
@@ -1377,21 +1383,31 @@ function shipDelayNotice_(){
   el.classList.toggle('sh', !(t >= SHIP_DELAY_FROM_ && t < SHIP_DELAY_TO_));
 }
 setInterval(shipDelayNotice_, 60000);
-// ⚡ เพิ่ม (27/12/69) — ป้ายแจ้งเลื่อนวันส่งที่หน้าแรก (เลือกสินค้า): เด้ง 1 ครั้งต่อการเปิดหน้า ปิดได้ด้วยปุ่ม "รับทราบและสั่งซื้อ" เท่านั้น
+// ⚡ เพิ่ม (27/12/69) — ป้ายแจ้งเลื่อนวันส่งที่หน้าแรก (เลือกสินค้า): เด้งวันละ 1 ครั้งต่อเครื่อง (จำวันที่กดรับทราบใน localStorage ship_delay_ack) ปิดได้ด้วยปุ่มเท่านั้น
 // ใช้ช่วงเวลาเดียวกับป้ายหน้าชำระเงิน (SHIP_DELAY_FROM_ / SHIP_DELAY_TO_) เลยเลิกขึ้นเองตั้งแต่ 4 ม.ค. 70 00:00
 var shipDelayPopupShown_ = false;
 function shipDelayPopup_(){
   var t = Date.now();
   if (shipDelayPopupShown_ || !(t >= SHIP_DELAY_FROM_ && t < SHIP_DELAY_TO_)) return;
+  var today = new Date(t + 7 * 3600000).toISOString().slice(0, 10); // วันที่ตามเวลาไทย
+  try { if (localStorage.getItem('ship_delay_ack') === today) return; } catch (e) {}
   shipDelayPopupShown_ = true;
   var m = document.createElement('div');
   m.className = 'limit-modal';
+  m.tabIndex = -1; m.style.outline = 'none';
   m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'shipDelayPopupHd');
   m.innerHTML = '<div class="sd-pop"><span class="sd-ic" aria-hidden="true">' + document.querySelector('#shipDelayNotice .sd-ic').innerHTML + '</span>'
-    + '<b class="sd-hd" id="shipDelayPopupHd">ขออภัยในความไม่สะดวก</b>ทางบริษัทหยุดช่วงเทศกาลปีใหม่<br>จึงขอจัดส่งสินค้าในวันที่<b class="sd-date">4 ม.ค. 70</b>'
-    + '<button type="button">รับทราบและสั่งซื้อ</button></div>';
-  m.querySelector('button').onclick = function(){ m.remove(); };
+    + '<b class="sd-hd" id="shipDelayPopupHd">สั่งซื้อได้ตามปกติค่ะ</b><span class="sd-ln">บริษัทหยุดช่วงเทศกาลปีใหม่</span>'
+    + '<span class="sd-box"><span class="sd-ln">เริ่มจัดส่ง</span><b class="sd-date">วันจันทร์ที่ 4 ม.ค. 70</b></span>'
+    + '<span class="sd-sorry">ขออภัยในความไม่สะดวก</span><button type="button">รับทราบ เลือกสินค้าต่อ</button></div>';
+  var ok = m.querySelector('button');
+  ok.onclick = function(){
+    try { localStorage.setItem('ship_delay_ack', today); } catch (e) {}
+    m.remove();
+  };
+  m.onkeydown = function(e){ if (e.key === 'Tab') { e.preventDefault(); ok.focus(); } }; // โฟกัสอยู่ในป๊อปอัป
   document.body.appendChild(m);
+  m.focus({ preventScroll: true });
 }
 function showErrorState(msg){
   document.getElementById('errorState').innerHTML = '<div class="ico">⚠️</div><div id="errorMsg">' + msg.replace(/</g,'&lt;') + '</div>';
